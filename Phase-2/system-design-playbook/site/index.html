@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>System Design Playbook</title>
+<style>
+:root{--ink:#12202B;--paper:#F2F5F7;--card:#fff;--teal:#0B7A85;--amber:#B8730A;--line:#C9D3DA;--mute:#51636F}
+@media(prefers-color-scheme:dark){:root{--ink:#E6EDF1;--paper:#0F1A22;--card:#16252F;--teal:#4FC3CE;--amber:#E0A44A;--line:#2B3F4C;--mute:#9DB0BB}}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 Georgia,serif;display:flex;min-height:100vh}
+nav{width:250px;padding:28px 20px;border-right:1px solid var(--line);position:sticky;top:0;height:100vh;font-family:system-ui,sans-serif;flex-shrink:0}
+nav h1{font-size:18px;margin:0 0 4px}nav p{font-size:13px;color:var(--mute);margin:0 0 20px}
+nav button{display:block;width:100%;text-align:left;background:none;border:0;border-left:3px solid transparent;color:var(--ink);padding:9px 12px;font:15px system-ui;cursor:pointer}
+nav button[aria-selected=true]{border-color:var(--teal);background:var(--card);font-weight:600}
+nav button:focus-visible{outline:2px solid var(--teal)}nav small{display:block;margin-top:18px;color:var(--mute);font-size:12px}
+main{padding:36px 40px 80px;max-width:820px;width:100%}
+h2{font:700 34px/1.2 system-ui,sans-serif;margin:0 0 6px}.lead{color:var(--mute);margin:0 0 28px}
+details{background:var(--card);border:1px solid var(--line);border-radius:6px;margin:0 0 12px}
+summary{padding:14px 18px;font:600 17px system-ui,sans-serif;cursor:pointer}
+details>div{padding:2px 22px 18px;max-width:68ch}
+.tag{font:600 13px system-ui;color:var(--teal);display:block;margin:14px 0 2px}.tag.i{color:var(--amber)}
+p{margin:4px 0}code{background:var(--paper);padding:1px 5px;border-radius:3px;font-size:.9em}
+table{border-collapse:collapse;font:14px system-ui;margin:8px 0;width:100%}td,th{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+svg{max-width:100%;height:auto;margin:10px 0}svg text{fill:var(--ink);font:12px system-ui}.b{fill:var(--card);stroke:var(--teal);stroke-width:1.5}.a{stroke:var(--mute);fill:none;marker-end:url(#h)}
+.n{stroke:var(--mute);fill:none}.mod{display:none}.mod.on{display:block}
+@media(max-width:760px){body{display:block}nav{width:auto;height:auto;position:static;border:0;border-bottom:1px solid var(--line)}main{padding:24px 18px}}
+</style></head><body>
+<nav><h1>System Design Playbook</h1><p>Senior interview track</p>
+<div role="tablist">
+<button role="tab" aria-selected="true" data-m="m1">01 Foundations</button>
+<button role="tab" aria-selected="false" data-m="m2">02 Networking &amp; APIs</button>
+<button role="tab" aria-selected="false" data-m="m3">03 Traffic &amp; Delivery</button>
+<button role="tab" aria-selected="false" data-m="m4">04 Databases &amp; Storage</button>
+<button role="tab" aria-selected="false" data-m="m5">05 Caching</button>
+<button role="tab" aria-selected="false" data-m="m6">06 Distributed Systems</button></div>
+<small>Modules 07-10 follow in later phases. Notebook and Docker lab are in the repo.</small></nav>
+<main>
+
+<section class="mod on" id="m1"><h2>Foundations</h2><p class="lead">The vocabulary and arithmetic every later answer depends on.</p>
+
+<details open><summary>Scalability, availability, reliability</summary><div>
+<span class="tag">The idea</span><p>Scalability is handling more load. Availability is being up when asked. Reliability is giving correct answers. A restaurant that seats 500 (scalable), is open every night (available), and never serves the wrong dish (reliable).</p>
+<span class="tag">How it works</span><p>Vertical scaling (bigger box) is simple but capped and a single point of failure. Horizontal scaling (more boxes) needs stateless services, so push state into databases, caches or queues. Availability is measured in nines: 99.9% allows about 8.8 hours of downtime a year, 99.99% about 52 minutes. Chained dependencies multiply: three services at 99.9% give about 99.7%.</p>
+<span class="tag i">Interview lens</span><p>Say which resource you expect to bottleneck first (CPU, memory, disk, network, a hot key) and what you would measure to prove it. Redundancy only counts if failures are independent, so mention separate zones.</p></div></details>
+
+<details><summary>Latency vs throughput</summary><div>
+<span class="tag">The idea</span><p>Latency is time per request. Throughput is requests per second. A highway: latency is how long one car takes, throughput is cars per hour. Adding lanes raises throughput but does not shorten the trip.</p>
+<span class="tag">How it works</span><p>Quote percentiles, not averages. If 1% of requests take 5 s and you make 100 calls per page, most pages hit a slow one. Numbers to remember: memory ~100 ns, SSD ~100 µs, same-datacenter round trip ~0.5 ms, cross-continent ~150 ms.</p>
+<span class="tag i">Interview lens</span><p>Batching and queues trade latency for throughput. Name that trade whenever you add one.</p></div></details>
+
+<details><summary>CAP and PACELC</summary><div>
+<span class="tag">The idea</span><p>When a network partition splits your replicas, you must choose: refuse some requests (consistency) or answer possibly stale data (availability). Two bank branches whose phone line is cut: either stop withdrawals or risk overdrafts.</p>
+<span class="tag">How it works</span><p>Partitions are not optional in a distributed system, so the real choice is C or A <em>during</em> a partition. PACELC adds the everyday case: Else (no partition), you still trade Latency against Consistency, because waiting for replicas is slow.</p>
+<table><tr><th>System</th><th>Partition</th><th>Normal operation</th></tr>
+<tr><td>Dynamo-style, Cassandra</td><td>Favor availability</td><td>Favor latency (tunable)</td></tr>
+<tr><td>Spanner, etcd</td><td>Favor consistency</td><td>Pay latency for consistency</td></tr></table>
+<span class="tag i">Interview lens</span><p>Do not label a whole product "CP" or "AP". Decide per operation: a shopping cart can be stale, a payment ledger cannot.</p></div></details>
+
+<details><summary>Back-of-the-envelope estimation</summary><div>
+<span class="tag">How it works</span><p>Work in orders of magnitude. 100M daily users at 50 reads each is 5B reads per day, divided by ~86,400 s is about 58K QPS average, so plan for roughly 3x at peak. Storage is writes per day times bytes, times retention, times replication.</p>
+<span class="tag i">Interview lens</span><p>State assumptions out loud, round aggressively, and convert numbers into decisions: "170K peak QPS means a cache tier and read replicas, one database will not do." Run the notebook <code>01_estimation.ipynb</code> and redo it for three systems.</p></div></details>
+
+<details><summary>Requirements: functional vs non-functional</summary><div>
+<span class="tag">How it works</span><p>Spend the first 5 minutes of any interview here. Functional: what the system does (post, follow, search). Non-functional: scale, latency targets, availability, consistency needs, durability, cost, compliance. Then name what is out of scope.</p>
+<span class="tag i">Interview lens</span><p>Seniors ask about the read:write ratio, the freshness tolerance and the failure behavior before drawing a single box. The NFRs are what justify every later choice.</p></div></details>
+</section>
+
+<section class="mod" id="m2"><h2>Networking &amp; APIs</h2><p class="lead">What happens between a click and your service, and how you expose it.</p>
+
+<details open><summary>DNS, TCP/UDP, HTTP/TLS</summary><div>
+<span class="tag">The idea</span><p>DNS is the phone book, TCP is a phone call with confirmation, UDP is a postcard. HTTP is the language spoken on the call, TLS is the encryption on the line.</p>
+<span class="tag">How it works</span><p>A cold request costs a DNS lookup, a TCP handshake (1 round trip), a TLS handshake (1 round trip in TLS 1.3), then the HTTP request. That is why keep-alive connections and connection pooling matter. HTTP/2 multiplexes many requests over one connection; HTTP/3 runs on QUIC over UDP and avoids TCP head-of-line blocking. DNS TTLs control how fast a failover takes effect.</p>
+<span class="tag i">Interview lens</span><p>Use UDP-based protocols for real-time media where a late packet is useless. Mention TTL when you propose DNS-based failover.</p></div></details>
+
+<details><summary>REST, GraphQL, gRPC</summary><div>
+<table><tr><th></th><th>Best for</th><th>Watch out</th></tr>
+<tr><td>REST</td><td>Public APIs, caching with HTTP, simple CRUD</td><td>Over/under-fetching, many round trips</td></tr>
+<tr><td>GraphQL</td><td>Varied clients (mobile, web) needing different shapes</td><td>N+1 queries, hard to cache, query cost control</td></tr>
+<tr><td>gRPC</td><td>Internal service-to-service, streaming, low latency</td><td>Browser support, harder to debug</td></tr></table>
+<span class="tag">Design details seniors cover</span><p>Cursor pagination over offset for large or changing data, idempotency keys on writes, versioning strategy, and clear error models.</p>
+<span class="tag i">Interview lens</span><p>Default to "REST outside, gRPC inside" and explain the exceptions.</p></div></details>
+
+<details><summary>API gateway</summary><div>
+<span class="tag">The idea</span><p>The front desk of a building: it checks IDs, routes visitors, and turns away crowds, so each office does not have to.</p>
+<span class="tag">How it works</span><p>Handles authentication, rate limiting, routing, TLS termination, request logging and sometimes response aggregation. Risk: it becomes a bottleneck and a place where business logic wrongly accumulates. Keep it thin and run it redundantly.</p></div></details>
+
+<details><summary>WebSockets, SSE, long polling</summary><div>
+<table><tr><th>Option</th><th>Direction</th><th>Use when</th></tr>
+<tr><td>Long polling</td><td>Client pulls, server holds the request</td><td>Compatibility, low update rate</td></tr>
+<tr><td>SSE</td><td>Server to client only</td><td>Feeds, notifications, live scores</td></tr>
+<tr><td>WebSocket</td><td>Both ways</td><td>Chat, collaboration, games</td></tr></table>
+<span class="tag i">Interview lens</span><p>Persistent connections are stateful: they pin a user to a server. Cover how you route messages to the right server (a connection registry or pub/sub), reconnect with backoff, and handle millions of open sockets.</p></div></details>
+
+<details><summary>AuthN / AuthZ: JWT, OAuth, sessions</summary><div>
+<span class="tag">The idea</span><p>Authentication proves who you are (passport). Authorization decides what you may do (visa).</p>
+<span class="tag">How it works</span><p>Server sessions: an opaque ID, revocable instantly, needs a shared store. JWT: a signed, self-contained token that any service can verify without a lookup, but hard to revoke, so keep it short-lived and pair it with a refresh token. OAuth 2.0 delegates access (log in with a provider); OIDC adds identity on top.</p>
+<span class="tag i">Interview lens</span><p>Never store tokens in places scripts can read if you can avoid it, and always describe revocation. "Stateless auth" has a cost.</p></div></details>
+</section>
+
+<section class="mod" id="m3"><h2>Traffic &amp; Delivery</h2><p class="lead">Getting requests to the right machine, and content close to the user.</p>
+
+<details open><summary>Load balancing: L4 vs L7</summary><div>
+<svg viewBox="0 0 560 130" role="img" aria-label="Clients to load balancer to three servers"><defs><marker id="h" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#51636F"/></marker></defs>
+<rect class="b" x="10" y="45" width="90" height="40" rx="4"/><text x="32" y="70">Clients</text>
+<rect class="b" x="190" y="45" width="110" height="40" rx="4"/><text x="212" y="70">Load balancer</text>
+<rect class="b" x="400" y="8" width="80" height="34" rx="4"/><text x="420" y="30">app 1</text>
+<rect class="b" x="400" y="48" width="80" height="34" rx="4"/><text x="420" y="70">app 2</text>
+<rect class="b" x="400" y="88" width="80" height="34" rx="4"/><text x="420" y="110">app 3</text>
+<path class="a" d="M100 65H188"/><path class="a" d="M300 58L398 28"/><path class="a" d="M300 65H398"/><path class="a" d="M300 72L398 104"/></svg>
+<span class="tag">The idea</span><p>A host seating guests across waiters so no one is swamped, and skipping a waiter who went on break.</p>
+<span class="tag">How it works</span><p>L4 balances on IP and port: very fast, no knowledge of the request. L7 reads HTTP, so it can route by path or header, terminate TLS, and do sticky sessions. Algorithms: round robin, weighted, least connections (best when request cost varies), consistent hash (cache affinity). Health checks remove dead servers. The balancer itself must not be a single point of failure: run a pair behind a virtual IP, or use DNS or anycast across several.</p>
+<span class="tag i">Interview lens</span><p>Do the lab in <code>labs/load-balancer</code> and be ready to explain what happened when you stopped <code>app2</code>.</p></div></details>
+
+<details><summary>Reverse proxy</summary><div>
+<p>Sits in front of your servers and speaks to the internet on their behalf: TLS termination, compression, caching of static responses, request buffering that shields slow app servers from slow clients, and hiding internal topology. A load balancer is a reverse proxy with a pool; nginx and Envoy do both jobs.</p></div></details>
+
+<details><summary>CDN and edge</summary><div>
+<span class="tag">The idea</span><p>Neighborhood warehouses instead of one central factory.</p>
+<span class="tag">How it works</span><p>Static assets and cacheable responses are served from points of presence near the user, so a 150 ms cross-ocean trip becomes about 20 ms and your origin sees a fraction of the traffic. Pull CDN fetches from origin on a miss; push CDN you upload ahead of time. Control freshness with <code>Cache-Control</code> and versioned file names (<code>app.3f9a.js</code>) rather than purging. Case study: Netflix places its own Open Connect cache boxes inside ISPs and fills them overnight with the popular titles, so most streaming bytes never cross the backbone.</p>
+<span class="tag i">Interview lens</span><p>Mention origin shielding to avoid a thundering herd on a cold cache, and that personalized content needs care to cache.</p></div></details>
+
+<details><summary>Rate limiting</summary><div>
+<span class="tag">The idea</span><p>A nightclub door: only so many people per minute, and a bouncer who remembers who has already been in.</p>
+<table><tr><th>Algorithm</th><th>Behavior</th><th>Trade-off</th></tr>
+<tr><td>Fixed window</td><td>Count per minute</td><td>Allows 2x burst at window edges</td></tr>
+<tr><td>Sliding window</td><td>Smooth count over last N seconds</td><td>More memory</td></tr>
+<tr><td>Token bucket</td><td>Tokens refill steadily, requests spend them</td><td>Allows controlled bursts; the common choice</td></tr>
+<tr><td>Leaky bucket</td><td>Constant outflow rate</td><td>Smooths traffic, adds queueing delay</td></tr></table>
+<span class="tag">Distributed</span><p>Keep counters in Redis with atomic operations (a Lua script or <code>INCR</code> with expiry) keyed by user or API key. Decide fail-open or fail-closed if Redis is down. Return <code>429</code> with <code>Retry-After</code>. Stripe publicly describes using token-bucket-style limiters plus load shedders to protect core APIs.</p>
+<span class="tag i">Interview lens</span><p>Rate limiting protects you; backpressure and load shedding protect you when limits are not enough.</p></div></details>
+
+<details><summary>Consistent hashing</summary><div>
+<span class="tag">The idea</span><p>With <code>hash(key) % N</code>, going from 4 to 5 servers remaps about 80% of keys, which empties a cache. Consistent hashing puts servers and keys on a ring; each key belongs to the next server clockwise, so adding a server moves only about 1/N of the keys.</p>
+<svg viewBox="0 0 300 150" role="img" aria-label="Hash ring with three servers and keys"><circle cx="150" cy="75" r="55" fill="none" stroke="#51636F" stroke-width="1.5"/>
+<circle cx="150" cy="20" r="9" class="b"/><circle cx="205" cy="90" r="9" class="b"/><circle cx="105" cy="115" r="9" class="b"/>
+<text x="165" y="18">S1</text><text x="219" y="94">S2</text><text x="78" y="130">S3</text>
+<circle cx="190" cy="40" r="4" fill="#B8730A"/><circle cx="185" cy="120" r="4" fill="#B8730A"/><circle cx="97" cy="60" r="4" fill="#B8730A"/><text x="30" y="20">keys walk clockwise to the next server</text></svg>
+<span class="tag">How it works</span><p>Real servers get many virtual nodes (100+ each) so load evens out and a failed node's keys spread across all survivors. Used by Dynamo-style stores, Cassandra, and cache clusters. Hot keys still need separate handling, such as replicating them or adding local caches.</p>
+<span class="tag i">Interview lens</span><p>Be ready to code the ring, and to explain why virtual nodes fix imbalance.</p></div></details>
+</section>
+<section class="mod" id="m4"><h2>Databases &amp; Storage</h2><p class="lead">Where the truth lives, and how it survives growth.</p>
+<details open><summary>SQL vs NoSQL</summary><div><span class="tag ">How to choose</span><p>Pick by access pattern, not fashion. Relational: joins, constraints, transactions, ad-hoc queries. Document: nested data read as one unit. Key-value: simple lookups at huge scale. Wide-column (Cassandra): heavy writes, known queries, multi-region. Graph: relationship traversals. Most products start on one relational database and add specialized stores only when a measured need appears.</p><span class="tag i">Interview lens</span><p>Say what the top three queries are before you name a database. "Postgres until it hurts" is a respectable answer if you can say what "hurts" looks like (write throughput, dataset size, regional latency).</p></div></details>
+<details><summary>Data modeling and indexing</summary><div><span class="tag ">The idea</span><p>An index is a book's index: fast lookups, paid for by extra work on every write and extra space.</p><span class="tag ">How it works</span><p>B-tree indexes serve equality and range queries in O(log n) and dominate relational stores. LSM trees (Cassandra, RocksDB) buffer writes in memory and merge sorted files later, trading read cost for write throughput. A composite index on (a, b) helps queries on a, or a and b, but not b alone. Denormalize deliberately when reads dominate and you can tolerate duplicate data.</p><span class="tag i">Interview lens</span><p>Derive indexes from the queries you listed. Watch for low-selectivity columns, and for write amplification when you add many indexes.</p></div></details>
+<details><summary>Replication</summary><div><svg viewBox="0 0 520 120" role="img" aria-label="Primary replicating to two replicas"><defs><marker id="h4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#51636F"/></marker></defs><rect class="b" x="10" y="40" width="110" height="40" rx="4"/><text x="30" y="65">Primary (writes)</text><rect class="b" x="300" y="8" width="130" height="36" rx="4"/><text x="318" y="30">Replica A (reads)</text><rect class="b" x="300" y="76" width="130" height="36" rx="4"/><text x="318" y="98">Replica B (reads)</text><path class="n" marker-end="url(#h4)" d="M120 55L298 28"/><path class="n" marker-end="url(#h4)" d="M120 65L298 94"/><text x="170" y="22">log stream</text></svg><span class="tag ">The idea</span><p>Keep copies so reads scale and a machine can die. Like a head chef dictating the recipe book to line cooks.</p><span class="tag ">How it works</span><p>Single-leader is the default: writes go to one primary, followed by replicas. Async replication is fast but loses recent writes if the primary dies; sync replication is safe but a slow replica slows writes. Replication lag causes surprises, so give users read-your-writes by reading their own recent changes from the primary. Multi-leader and leaderless (quorum) setups help multi-region writes at the cost of conflict resolution. Run the lab in <code>labs/postgres-replication</code>.</p><span class="tag i">Interview lens</span><p>Always walk through failover: detect, promote, repoint clients, fence the old primary so it cannot accept writes (split brain).</p></div></details>
+<details><summary>Sharding and partitioning</summary><div><span class="tag ">The idea</span><p>Split one huge filing cabinet into many, each handling a range of the alphabet or a hash of the name.</p><span class="tag ">How it works</span><p>Range sharding supports range scans but creates hot spots (all new rows on the last shard). Hash sharding spreads load but kills range queries. Directory sharding uses a lookup service, flexible but another dependency. Pick a shard key with high cardinality that matches your main query, because queries without it must hit every shard. Cross-shard joins and transactions are expensive, so design to avoid them. Plan resharding from day one (many logical shards mapped to few machines). Case studies: Instagram generated time-sortable 64-bit IDs embedding a shard number in Postgres; Slack and YouTube used Vitess to shard MySQL.</p><span class="tag i">Interview lens</span><p>Ask: what is the shard key, how does a celebrity or hot tenant behave, and how do we rebalance without downtime?</p></div></details>
+<details><summary>Transactions and isolation</summary><div><span class="tag ">The idea</span><p>ACID: all-or-nothing writes that keep rules intact, isolated from each other, and durable. Isolation is the knob that trades safety for speed.</p><table><tr><th>Level</th><th>Prevents</th><th>Still allows</th></tr><tr><td>Read committed</td><td>Dirty reads</td><td>Non-repeatable reads, write skew</td></tr><tr><td>Snapshot / repeatable read</td><td>Non-repeatable reads</td><td>Write skew</td></tr><tr><td>Serializable</td><td>All of these</td><td>Needs retries, lower throughput</td></tr></table><span class="tag ">Example</span><p>Write skew: two on-call doctors each check that another doctor is on duty, then both go off duty. Each transaction was valid alone. Fix with serializable isolation, a locking read, or a constraint.</p><span class="tag i">Interview lens</span><p>Name the anomaly you are protecting against instead of just saying "use a transaction". For money, use row locks or optimistic version checks.</p></div></details>
+<details><summary>Object and blob storage</summary><div><span class="tag ">How it works</span><p>Object stores (S3, GCS) hold immutable blobs by key, scale almost without limit, and are cheap. Pattern: store the file in object storage and its metadata in a database. For uploads, let clients upload directly with a presigned URL, so large files never pass through your servers. Large files go in multipart chunks, which are resumable and parallel. Durability comes from erasure coding or replication across zones (S3 advertises 11 nines of durability); that is different from availability. Use lifecycle rules to move cold data to cheaper tiers.</p><span class="tag i">Interview lens</span><p>Do not store blobs inside your relational database at scale. Mention CDN in front for reads and checksums for integrity.</p></div></details>
+</section>
+<section class="mod" id="m5"><h2>Caching</h2><p class="lead">The cheapest performance win, and a rich source of bugs.</p>
+<details open><summary>Cache placement</summary><div><svg viewBox="0 0 560 70" role="img" aria-label="Request path through browser, CDN, app cache, database"><defs><marker id="h5" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#51636F"/></marker></defs><rect class="b" x="5" y="15" width="90" height="36" rx="4"/><text x="18" y="38">Client</text><rect class="b" x="145" y="15" width="90" height="36" rx="4"/><text x="170" y="38">CDN</text><rect class="b" x="285" y="15" width="110" height="36" rx="4"/><text x="298" y="38">App + Redis</text><rect class="b" x="445" y="15" width="100" height="36" rx="4"/><text x="465" y="38">Database</text><path class="n" marker-end="url(#h5)" d="M95 33H143"/><path class="n" marker-end="url(#h5)" d="M235 33H283"/><path class="n" marker-end="url(#h5)" d="M395 33H443"/></svg><p>Cache at several layers: browser (free, per user), CDN (shared, static and public content), application or distributed cache like Redis (shared, computed results), and database buffer pool. The closer to the user, the faster, but the harder it is to invalidate. Each layer needs its own hit rate target and its own expiry.</p></div></details>
+<details><summary>Strategies: aside, through, around, write-back</summary><div><table><tr><th>Strategy</th><th>Flow</th><th>Trade-off</th></tr><tr><td>Cache-aside</td><td>App checks cache, on miss reads DB and fills cache</td><td>Simple, default. Stale until expiry or invalidation</td></tr><tr><td>Read-through</td><td>Cache itself loads from DB on miss</td><td>Cleaner app code, needs cache support</td></tr><tr><td>Write-through</td><td>Write to cache and DB together</td><td>Consistent reads, slower writes</td></tr><tr><td>Write-around</td><td>Write to DB only, cache fills on read</td><td>Avoids caching rarely read data</td></tr><tr><td>Write-back</td><td>Write to cache, flush to DB later</td><td>Fastest writes, risk of data loss</td></tr></table><span class="tag i">Interview lens</span><p>Default to cache-aside plus a TTL. Use write-back only when you can tolerate loss, such as counters and view counts.</p></div></details>
+<details><summary>Eviction and TTLs</summary><div><span class="tag ">How it works</span><p>When memory is full something must go. LRU drops the least recently used and suits most workloads. LFU keeps the most frequently used and resists one-off scans. FIFO and random are cheap. A TTL bounds staleness and cleans up. Add random jitter to TTLs so a million keys written together do not expire together. The notebook <code>02_cache_hashing_quorum.ipynb</code> compares LRU and LFU on skewed traffic.</p></div></details>
+<details><summary>Invalidation</summary><div><span class="tag ">The idea</span><p>The hard part. Options: expire by TTL; delete the key on write (delete beats update, since a racing update can leave stale data); publish change events (from a change data capture stream) that invalidate caches; or version the key so old entries are simply never read again.</p><span class="tag ">Failure modes</span><p>Stampede (many misses at once on a hot key), penetration (requests for keys that never exist; cache the "not found" briefly or use a Bloom filter), and avalanche (mass expiry). Fixes: single-flight locks, jittered TTLs, stale-while-revalidate. Facebook's memcache paper describes leases to stop stampedes and stale sets. The lab in <code>labs/redis-cache</code> shows 50 concurrent misses hitting the database about 50 times versus once with a lock.</p></div></details>
+<details><summary>Redis and Memcached patterns</summary><div><span class="tag ">How to choose</span><p>Memcached: simple, multi-threaded string cache. Redis: rich types (hashes, sorted sets, streams), persistence options, replication, Lua scripts and atomic operations. Common patterns: leaderboards with sorted sets, rate limiters with <code>INCR</code> and expiry, distributed locks (<code>SET NX EX</code>, and know the limits of locks for correctness), session stores, pub/sub. Redis Cluster shards keys across 16,384 hash slots.</p><span class="tag i">Interview lens</span><p>A cache is not your source of truth. State what happens when the cache is cold or down, and size the database to survive it.</p></div></details>
+</section>
+<section class="mod" id="m6"><h2>Distributed Systems</h2><p class="lead">What breaks once more than one machine is involved.</p>
+<details open><summary>Consistency models</summary><div><span class="tag ">The idea</span><p>A contract about what readers may see. Strongest to weakest: linearizable (acts like one copy), sequential, causal (effects never appear before causes), read-your-writes, eventual (replicas converge if writes stop).</p><span class="tag i">Interview lens</span><p>Match the model to the operation: a like count can be eventual, a seat booking cannot. Stronger models cost latency and availability.</p></div></details>
+<details><summary>Quorum and leader election</summary><div><span class="tag ">How it works</span><p>With N replicas, write to W and read from R. If R + W &gt; N, every read overlaps the latest write. N=3, W=2, R=2 tolerates one failure. For single-leader systems, nodes elect a leader by majority vote, so any partition with fewer than half the nodes cannot elect one, which prevents split brain. Fencing tokens stop a deposed leader from still writing. Use an odd number of nodes: 5 tolerates 2 failures, 4 still only tolerates 1.</p></div></details>
+<details><summary>Consensus: Raft and Paxos intuition</summary><div><span class="tag ">The idea</span><p>Getting several machines to agree on one ordered log despite failures, like a committee that records a decision only when a majority has signed.</p><span class="tag ">Raft in 4 lines</span><p>1) Nodes start as followers; a follower that hears no heartbeat becomes a candidate with a randomized timeout. 2) A candidate that wins a majority becomes leader for a new term. 3) The leader appends entries and commits once a majority stores them. 4) Followers with a lagging log are overwritten to match the leader.</p><span class="tag i">Where you see it</span><p>etcd, Consul, ZooKeeper (a Paxos-like protocol), Spanner. You rarely build it; you use it for configuration, leader election and locks, and you accept that it is slow-ish and needs a majority. Do not put bulk data through it.</p></div></details>
+<details><summary>Distributed transactions: 2PC and sagas</summary><div><span class="tag ">How it works</span><p>Two-phase commit: a coordinator asks every participant to prepare, then commit if all agree. It is atomic but blocks if the coordinator dies mid-way, and holds locks while waiting. A saga splits the work into local transactions with a compensating action for each (book flight, then hotel; if the hotel fails, cancel the flight). Sagas are available and scalable, but only eventually consistent and compensations must be idempotent. Choreography (events) is decoupled; orchestration (a coordinator) is easier to reason about and debug.</p><span class="tag i">Interview lens</span><p>For a payment plus inventory flow, propose a saga with an outbox table so the database write and the event publish cannot diverge.</p></div></details>
+<details><summary>Idempotency, retries and dedup</summary><div><span class="tag ">The idea</span><p>Networks lose replies, so clients retry, so every write must be safe to repeat. Pressing a lift button twice does not call two lifts.</p><span class="tag ">How it works</span><p>The client sends a unique idempotency key; the server stores the key with the result and returns the stored result on a repeat (Stripe popularized this for payments). Retry with exponential backoff and jitter, cap attempts, and retry only idempotent or keyed operations. Retries multiply load during an outage, so pair them with circuit breakers and retry budgets. Consumers dedupe by message ID because brokers often deliver at-least-once.</p><span class="tag i">Interview lens</span><p>Say "at-least-once delivery plus idempotent consumers" instead of promising exactly-once.</p></div></details>
+</section>
+</main>
+<script>
+const tabs=document.querySelectorAll('nav button');
+tabs.forEach(b=>b.onclick=()=>{tabs.forEach(t=>t.setAttribute('aria-selected',t===b));
+document.querySelectorAll('.mod').forEach(m=>m.classList.toggle('on',m.id===b.dataset.m));window.scrollTo(0,0)});
+</script></body></html>
